@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InnovateCo: Complete Modern Website</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <script type="module">
+        // =================================================================
+        // === START OF FIREBASE CONFIGURATION (Modified with your keys) ===
+        // =================================================================
+
+        // 1. Your Project's App ID and User Tracking
+        // This is your actual App ID copied from Firebase Project Settings.
+        const firebaseAppId = '1:491826763462:web:6b8d83fe83cd5f7e8751c7'; 
+        let userId = '';
+        
+        // Import necessary Firebase functions
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, serverTimestamp, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        let db, auth;
+
+        // 2. Your Project's firebaseConfig Object
+       const firebaseConfig = { 
+    // This value must be the FULL string for your API key
+    apiKey: "AIzaSyA7mqixygPdgF0GcdNdoLPZWGhutKqIoXo", // <-- You MUST replace this with your complete key string
+    
+    // NOTE: Commas are required after every line except the last one
+    authDomain: "gensolutions-b30e9.firebaseapp.com",
+    projectId: "gensolutions-b30e9",
+    storageBucket: "gensolutions-b30e9.firebasestorage.app",
+    messagingSenderId: "491826763462",
+    appId: "1:491026763462:web:6b8d03fe83cd5f7e8751c7",
+    measurementId: "G-1678K996MN" // NO comma here
+};
+        
+        // 3. Removed custom token logic for simple anonymous sign-in
+        const initialAuthToken = null; 
+
+        // =================================================================
+        // === END OF FIREBASE CONFIGURATION ===
+        // =================================================================
+
+        // Function to handle the Firebase initialization and authentication
+        async function initializeFirebase() {
+            try {
+                // Enable debug logging for Firestore
+                setLogLevel('debug');
+                
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // Attempt to sign in with custom token or anonymously if not present
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    // This signs you in anonymously, which you enabled in the console
+                    await signInAnonymously(auth); 
+                }
+                
+                userId = auth.currentUser?.uid || crypto.randomUUID();
+                console.log("Firebase initialized and user signed in:", userId);
+
+                // Display user ID in the footer for debugging/reference
+                const statusElement = document.getElementById('auth-status');
+                if (statusElement) {
+                    statusElement.textContent = `User ID: ${userId} | App ID: ${firebaseAppId}`;
+                }
+
+                // Setup contact form submission handler
+                const contactForm = document.getElementById('contact-form');
+                if (contactForm) {
+                    contactForm.addEventListener('submit', handleFormSubmit);
+                }
+
+            } catch (error) {
+                console.error("Error during Firebase initialization or sign-in:", error);
+                showMessageBox("Error: Could not connect to the database. Check console.", 'error');
+            }
+        }
+
+        /**
+         * Function to handle form submission and save data to Firestore.
+         * The path used is /artifacts/{appId}/public/data/contactMessages/{documentId}
+         */
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+            const appId =  "1:491026763462:web:6b8d03fe83cd5f7e8751c7";
+            
+            // Basic validation check
+            const form = e.target;
+            if (!form.checkValidity()) {
+                showMessageBox("Please fill out all required fields.", 'error');
+                return;
+            }
+
+            if (!db || !userId) {
+                console.error("Firestore is not initialized or user ID is missing.");
+                showMessageBox("Error: Database connection failed. Please wait for initialization or refresh.", 'error');
+                return;
+            }
+
+            const submitButton = form.querySelector('button[type="submit"]');
+            submitButton.disabled = true;
+            submitButton.textContent = 'Sending...';
+
+            const data = {
+                fullName: form.elements['full-name'].value,
+                workEmail: form.elements['work-email'].value,
+                subject: form.elements['subject'].value || 'No Subject',
+                message: form.elements['message'].value,
+                timestamp: serverTimestamp(),
+                userId: userId,
+            };
+            
+            try {
+                // This path matches the one you allowed in your Test Mode Security Rules
+                const contactCollectionRef = collection(db, `artifacts/${appId}/public/data/contactMessages`); 
+                await addDoc(contactCollectionRef, data);
+
+                form.reset();
+                showMessageBox("Thank you! Your message has been sent successfully. We will be in touch shortly.", 'success');
+            } catch (error) {
+                console.error("Error submitting contact form:", error);
+                showMessageBox("An unexpected error occurred while submitting. Please check the console for details.", 'error');
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Send Message';
+            }
+        }
+
+        // Custom message box function (replacing alert())
+        function showMessageBox(message, type = 'info') {
+            const messageBox = document.getElementById('message-box');
+            messageBox.textContent = message;
+            
+            // Clear all color classes
+            messageBox.classList.remove('hidden', 'bg-red-500', 'bg-green-500', 'bg-blue-500');
+            
+            // Set new color based on type
+            if (type === 'error') {
+                messageBox.classList.add('bg-red-500');
+            } else if (type === 'success') {
+                messageBox.classList.add('bg-green-500');
+            } else {
+                messageBox.classList.add('bg-blue-500');
+            }
+
+            // Show the box
+            messageBox.classList.remove('opacity-0');
+            messageBox.classList.add('opacity-100');
+
+            // Hide the box after 5 seconds
+            setTimeout(() => {
+                messageBox.classList.remove('opacity-100');
+                messageBox.classList.add('opacity-0');
+                
+                // Hide fully after transition
+                setTimeout(() => {
+                    messageBox.classList.add('hidden');
+                }, 300); 
+            }, 5000);
+        }
+
+        window.onload = initializeFirebase;
+    </script>
+    <style>
+        /* Apply Inter font family */
+        .font-sans {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Ensure smooth scrolling to sections */
+        html {
+            scroll-behavior: smooth;
+        }
+    </style>
+</head>
+<body class="font-sans text-gray-800 bg-white">
+
+    <div id="message-box" class="fixed top-4 right-4 z-[100] hidden p-4 rounded-lg shadow-xl text-white font-semibold transition duration-300 opacity-0 transform translate-x-0">
+        </div>
+
+    <nav id="navigation-bar" class="sticky top-0 z-50 bg-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-20">
+
+                <div class="flex-shrink-0">
+                    <a href="#home" class="text-2xl font-bold text-indigo-600 tracking-tight">
+                        InnovateCo
+                    </a>
+                </div>
+
+                <div class="hidden md:flex md:space-x-8 items-center">
+                    <a href="#services" class="text-gray-700 hover:text-indigo-600 font-medium transition duration-150">Services</a>
+                    <a href="#features" class="text-gray-700 hover:text-indigo-600 font-medium transition duration-150">Features</a>
+                    <a href="#pricing" class="text-gray-700 hover:text-indigo-600 font-medium transition duration-150">Pricing</a>
+                    <a href="#contact" class="text-gray-700 hover:text-indigo-600 font-medium transition duration-150">Contact</a>
+                    <a href="#pricing" class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-lg shadow-md hover:bg-indigo-700 transition duration-300">
+                        Get Started
+                    </a>
+                </div>
+
+                <div class="md:hidden">
+                    <input type="checkbox" id="menu-toggle" class="hidden peer">
+                    <label for="menu-toggle" class="cursor-pointer p-2 rounded-md text-gray-700 hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <svg class="h-6 w-6 peer-checked:hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+                        </svg>
+                        <svg class="h-6 w-6 hidden peer-checked:block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <div class="md:hidden hidden peer-checked:block transition duration-300 ease-out absolute w-full bg-white shadow-xl border-t border-gray-100">
+            <div class="px-2 pt-2 pb-3 space-y-1 sm:px-3">
+                <a href="#services" onclick="document.getElementById('menu-toggle').checked = false;" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-600">Services</a>
+                <a href="#features" onclick="document.getElementById('menu-toggle').checked = false;" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-600">Features</a>
+                <a href="#pricing" onclick="document.getElementById('menu-toggle').checked = false;" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-600">Pricing</a>
+                <a href="#contact" onclick="document.getElementById('menu-toggle').checked = false;" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-indigo-50 hover:text-indigo-600">Contact</a>
+                <a href="#pricing" onclick="document.getElementById('menu-toggle').checked = false;" class="w-full text-center mt-2 block px-3 py-2 rounded-lg text-base font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md">Get Started</a>
+            </div>
+        </div>
+    </nav>
+
+
+    <section id="home" class="py-16 sm:py-24 lg:py-32 bg-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="lg:grid lg:grid-cols-2 lg:gap-12 items-center">
+                
+                <div class="text-center lg:text-left">
+                    <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight text-gray-900 leading-tight">
+                        Unlock Your Digital Potential with <span class="text-indigo-600">Next-Gen Solutions</span>
+                    </h1>
+                    <p class="mt-4 text-lg sm:text-xl text-gray-700 max-w-xl mx-auto lg:mx-0">
+                        Our platform provides the essential tools and insights your business needs to scale, streamline operations, and achieve unprecedented growth.
+                    </p>
+                    
+                    <div class="mt-10 flex flex-col sm:flex-row justify-center lg:justify-start gap-4">
+                        <a href="#pricing" class="px-8 py-3 text-lg font-semibold text-white bg-indigo-600 rounded-lg shadow-xl hover:bg-indigo-700 transition duration-300 transform hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                            Start Your Free Trial
+                        </a>
+                        <a href="#features" class="px-8 py-3 text-lg font-semibold text-indigo-600 bg-white border-2 border-indigo-600 rounded-lg shadow-md hover:bg-indigo-50 transition duration-300 transform hover:scale-[1.02]">
+                            Learn More
+                        </a>
+                    </div>
+                </div>
+
+                <div class="mt-12 lg:mt-0">
+                    <img class="w-full h-auto rounded-xl shadow-2xl" 
+                        src="https://placehold.co/600x400/4F46E5/FFFFFF?text=Productivity+Dashboard" 
+                        onerror="this.onerror=null;this.src='https://placehold.co/600x400/4F46E5/FFFFFF?text=Productivity+Dashboard';"
+                        alt="Abstract illustration representing productivity and growth">
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <section id="services" class="py-16 sm:py-24 bg-indigo-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center mb-16">
+                <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-900">
+                    Our Core Services
+                </h2>
+                <p class="mt-3 text-xl text-indigo-600">
+                    Empowering your business at every stage of the digital journey.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-10">
+                
+                <div class="bg-white p-8 rounded-xl shadow-lg border-t-4 border-indigo-600 hover:shadow-2xl transition duration-300">
+                    <svg class="h-10 w-10 text-indigo-600 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 2-2-2m2 7l-2-2 2-2m-2 2h4"/></svg>
+                    <h3 class="text-2xl font-bold text-gray-900 mb-3">Custom Development</h3>
+                    <p class="text-gray-600">We build bespoke web and mobile applications tailored precisely to your business requirements, using the latest agile methodologies.</p>
+                </div>
+                
+                <div class="bg-white p-8 rounded-xl shadow-lg border-t-4 border-indigo-600 hover:shadow-2xl transition duration-300">
+                    <svg class="h-10 w-10 text-indigo-600 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6.75a1.5 1.5 0 013 0V19m-3-4.5h6m-9 0h2m4.5 4.5h6"/></svg>
+                    <h3 class="text-2xl font-bold text-gray-900 mb-3">Digital Strategy</h3>
+                    <p class="text-gray-600">Define your future with expert consulting on technology roadmaps, market fit, and competitive analysis to ensure long-term success.</p>
+                </div>
+                
+                <div class="bg-white p-8 rounded-xl shadow-lg border-t-4 border-indigo-600 hover:shadow-2xl transition duration-300">
+                    <svg class="h-10 w-10 text-indigo-600 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 12h13.5m-13.5 0c-.83 0-1.5.67-1.5 1.5v6c0 .83.67 1.5 1.5 1.5h13.5c.83 0 1.5-.67 1.5-1.5v-6c0-.83-.67-1.5-1.5-1.5m-6-8.25V3m0 2.25l-2.25 2.25m4.5 0l-2.25-2.25"/></svg>
+                    <h3 class="text-2xl font-bold text-gray-900 mb-3">Cloud Migration & Ops</h3>
+                    <p class="text-gray-600">Seamlessly transition your existing infrastructure to the cloud, ensuring high availability, performance, and reduced operational costs.</p>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <section id="features" class="py-16 sm:py-24 bg-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-900">
+                    Why Choose InnovateCo?
+                </h2>
+                <p class="mt-3 text-xl text-gray-600">
+                    Cutting-edge features designed to boost your efficiency.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+
+                <div class="p-6 bg-gray-50 rounded-xl shadow-lg hover:shadow-2xl transition duration-300 transform hover:scale-[1.01]">
+                    <div class="flex items-center justify-center h-12 w-12 rounded-md bg-indigo-600 text-white mb-4">
+                        <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.5l9-8.5 9 8.5V18a2 2 0 01-2 2H5a2 2 0 01-2-2v-4.5zM12 7.5v12m0 0l-3-3m3 3l3-3" />
+                        </svg>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">Real-time Analytics</h3>
+                    <p class="mt-2 text-gray-600">Gain instant insights into your operations with live data dashboards. Make informed decisions faster than ever before to optimize performance.</p>
+                </div>
+
+                <div class="p-6 bg-gray-50 rounded-xl shadow-lg hover:shadow-2xl transition duration-300 transform hover:scale-[1.01]">
+                    <div class="flex items-center justify-center h-12 w-12 rounded-md bg-indigo-600 text-white mb-4">
+                        <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12A8.25 8.25 0 0110.5 3.75h.25a8.25 8.25 0 018.25 8.25M6 10.5H3.75a2.25 2.25 0 00-2.25 2.25v1.5a2.25 2.25 0 002.25 2.25H12M18 10.5h1.5M10.5 6V3M6 18H3.75a2.25 2.25 0 00-2.25 2.25v1.5a2.25 2.25 0 002.25 2.25H12" />
+                        </svg>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">Secure Cloud Storage</h3>
+                    <p class="mt-2 text-gray-600">Leverage our highly resilient cloud infrastructure with end-to-end encryption to protect your valuable data from any unauthorized access.</p>
+                </div>
+
+                <div class="p-6 bg-gray-50 rounded-xl shadow-lg hover:shadow-2xl transition duration-300 transform hover:scale-[1.01]">
+                    <div class="flex items-center justify-center h-12 w-12 rounded-md bg-indigo-600 text-white mb-4">
+                        <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11.25H9M12 9v6m3-3h-6m9-3v3m0 0v-3m0 3v3m0 0h-3M12 21a9 9 0 100-18 9 9 0 000 18z"/>
+                        </svg>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">24/7 Expert Support</h3>
+                    <p class="mt-2 text-gray-600">Our dedicated team of technology experts is available around the clock to assist you with any issues or queries, ensuring zero downtime.</p>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <section id="pricing" class="py-16 sm:py-24 bg-indigo-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center mb-16">
+                <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-900">
+                    Simple, Transparent Pricing
+                </h2>
+                <p class="mt-3 text-xl text-indigo-600">
+                    Find the perfect plan for your business, no hidden fees.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
+                
+                <div class="bg-white rounded-xl shadow-2xl p-8 flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-2xl font-bold text-indigo-600">Starter</h3>
+                        <p class="mt-4 text-gray-600">Perfect for small teams and startups just getting off the ground.</p>
+                        <p class="mt-8 text-4xl font-extrabold text-gray-900">$29<span class="text-base font-medium text-gray-500">/month</span></p>
+                        <ul class="mt-6 space-y-4">
+                            <li class="flex items-start">
+                                <svg class="h-6 w-6 text-green-500 mr-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span>5 Users Included</span>
+                            </li>
+                            <li class="flex items-start">
+                                <svg class="h-6 w-6 text-green-500 mr-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span>10 GB Cloud Storage</span>
+                            </li>
+                            <li class="flex items-start">
+                                <svg class="h-6 w-6 text-green-500 mr-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span>Basic Analytics Dashboard</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <a href="#" class="mt-10 block w-full text-center py-3 px-6 border border-transparent rounded-lg text-lg font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md">
+                        Choose Plan
+                    </a>
+                </div>
+
+                <div class="bg-indigo-600 rounded-xl shadow-2xl p-8 flex flex-col justify-between transform scale-[1.05] relative border-4 border-yellow-400">
+                    <div class="absolute top-0 right-0 -mt-3 -mr-3 px-3 py-1 bg-yellow-400 text-indigo-900 font-bold rounded-full text-sm">Most Popular</div>
+                    <div>
+                        <h3 class="text-2xl font-bold text-white">Pro</h3>
+                        <p class="mt-4 text-indigo-200">The best choice for growing businesses needing advanced power and scale.</p>
+                        <p class="mt-8 text-4xl font-extrabold text-white">$79<span class="text-base font-medium text-indigo-200">/month</span></p>
+                        <ul class="mt-6 space-y-4">
+                            <li class="flex items-start">
+                                <svg class="h-6 w-6 text-white mr-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span class="text-white">Unlimited Users</span>
+                            </li>
+                            <li class="flex items-start">
+                                <svg class="h-6 w-6 text-white mr-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span class="text-white">1 TB Cloud Storage</span>
+                            </li>
+                            <li class="flex items-start">
+                                <svg class="h-6 w-6 text-white mr-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span class="text-white">Advanced Real-time Analytics</span>
+                            </li>
+                            <li class="flex items-start">
+                                <svg class="h-6 w-6 text-white mr-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span class="text-white">24/7 Priority Support</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <a href="#" class="mt-10 block w-full text-center py-3 px-6 border border-transparent rounded-lg text-lg font-semibold text-indigo-600 bg-white hover:bg-indigo-100 shadow-xl">
+                        Start 14-Day Free Trial
+                    </a>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-2xl p-8 flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-2xl font-bold text-indigo-600">Enterprise</h3>
+                        <p class="mt-4 text-gray-600">Custom solutions for large organizations with unique security and compliance needs.</p>
+                        <p class="mt-8 text-4xl font-extrabold text-gray-900">Custom</p>
+                        <ul class="mt-6 space-y-4">
+                            <li class="flex items-start">
+                                <svg class="h-6 w-6 text-green-500 mr-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span>Dedicated Infrastructure</span>
+                            </li>
+                            <li class="flex items-start">
+                                <svg class="h-6 w-6 text-green-500 mr-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span>Advanced Security & Compliance</span>
+                            </li>
+                            <li class="flex items-start">
+                                <svg class="h-6 w-6 text-green-500 mr-2 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span>SLA-backed Uptime</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <a href="#contact" class="mt-10 block w-full text-center py-3 px-6 border-2 border-indigo-600 rounded-lg text-lg font-semibold text-indigo-600 bg-white hover:bg-indigo-50 shadow-md">
+                        Contact Sales
+                    </a>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <section id="contact" class="py-16 sm:py-24 bg-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-900">
+                    Get in Touch
+                </h2>
+                <p class="mt-3 text-xl text-gray-600">
+                    We're ready to help you innovate. Send us a message!
+                </p>
+            </div>
+
+            <div class="max-w-lg mx-auto bg-white p-8 rounded-xl shadow-2xl border border-gray-100">
+                <form id="contact-form" class="space-y-6" novalidate>
+                    <div>
+                        <label for="full-name" class="block text-sm font-medium text-gray-700">Full Name *</label>
+                        <div class="mt-1">
+                            <input type="text" id="full-name" name="full-name" required class="block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="Jane Doe">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="work-email" class="block text-sm font-medium text-gray-700">Work Email *</label>
+                        <div class="mt-1">
+                            <input type="email" id="work-email" name="work-email" required class="block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="jane.doe@company.com">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="subject" class="block text-sm font-medium text-gray-700">Subject (Optional)</label>
+                        <div class="mt-1">
+                            <input type="text" id="subject" name="subject" class="block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="Inquiry about Pro plan">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="message" class="block text-sm font-medium text-gray-700">Message *</label>
+                        <div class="mt-1">
+                            <textarea id="message" name="message" rows="4" required class="block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="I'd like to learn more about..."></textarea>
+                        </div>
+                    </div>
+                    <div>
+                        <button type="submit" class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-md text-lg font-semibold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-300">
+                            Send Message
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <footer class="bg-gray-800 text-white py-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-8 border-b border-gray-700 pb-8">
+                <div>
+                    <h3 class="text-xl font-bold mb-4 text-indigo-400">InnovateCo</h3>
+                    <p class="text-gray-400 text-sm">Driving digital transformation with cutting-edge cloud solutions.</p>
+                </div>
+                <div>
+                    <h4 class="text-lg font-semibold mb-4">Quick Links</h4>
+                    <ul class="space-y-2 text-sm">
+                        <li><a href="#services" class="text-gray-400 hover:text-white transition duration-150">Our Services</a></li>
+                        <li><a href="#features" class="text-gray-400 hover:text-white transition duration-150">Features</a></li>
+                        <li><a href="#pricing" class="text-gray-400 hover:text-white transition duration-150">Pricing</a></li>
+                        <li><a href="#contact" class="text-gray-400 hover:text-white transition duration-150">Contact Us</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="text-lg font-semibold mb-4">Resources</h4>
+                    <ul class="space-y-2 text-sm">
+                        <li><a href="#" class="text-gray-400 hover:text-white transition duration-150">Blog</a></li>
+                        <li><a href="#" class="text-gray-400 hover:text-white transition duration-150">Support Center</a></li>
+                        <li><a href="#" class="text-gray-400 hover:text-white transition duration-150">Terms of Service</a></li>
+                        <li><a href="#" class="text-gray-400 hover:text-white transition duration-150">Privacy Policy</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="text-lg font-semibold mb-4">Contact</h4>
+                    <ul class="space-y-2 text-sm text-gray-400">
+                        <li>(555) 123-4567</li>
+                        <li>support@innovateco.com</li>
+                        <li>123 Tech Drive, Silicon Valley, CA</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="mt-8 flex justify-between items-center text-sm text-gray-400">
+                <p>&copy; 2025 InnovateCo. All rights reserved.</p>
+                <p id="auth-status">Initializing Firebase...</p> 
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
